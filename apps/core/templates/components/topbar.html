@@ -1,0 +1,17 @@
+<header class="topbar">
+    <div class="topbar-left">
+        <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()">☰ Menú</button>
+        <span><span class="status-dot"></span>En línea</span>
+        <span>•</span>
+        <span>Sucursal San Isidro - Lima</span>
+    </div>
+    <div class="topbar-right">
+        <div class="user-badge">
+            <span class="avatar-circle">{{ usuario_nombre|slice:":2"|upper }}</span>
+            <div class="user-meta">
+                <strong>{{ usuario_nombre }}</strong>
+                <small>{{ usuario_rol }}</small>
+            </div>
+        </div>
+    </div>
+</header>

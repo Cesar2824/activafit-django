@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% block title %}Control de Acceso | ActivaFit{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Control de Acceso</h2>
+        <p>Validación de ingreso de socios al gimnasio en tiempo real</p>
+        <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+            <span class="pill pill-green">● Torniquetes: Entrada Principal A-1 CONECTADO</span>
+            <span class="pill pill-blue">Socios registrados: <span id="total-socios">{{ total_socios }}</span></span>
+        </div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openModal('modal-nuevo-socio')">+ Registrar Nuevo Socio</button>
+</div>
+
+<!-- Buscador por DNI -->
+<section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+        <div>
+            <small style="color:var(--text-muted); font-weight:700; letter-spacing:0.06em;">MÓDULO DE RECEPCIÓN</small>
+            <h3 class="card-title" style="margin:2px 0 0;">Buscar Socio por DNI</h3>
+        </div>
+        <span class="pill pill-slate">Lector en espera (máx. 3 clics)</span>
+    </div>
+
+    <form id="form-buscar-dni" class="search-bar-row" onsubmit="buscarPorDni(event)">
+        <input id="input-dni" type="text" class="input" placeholder="Ingrese Documento Nacional de Identidad (8 dígitos)" value="{{ socio_inicial.dni|default:'72845196' }}" required>
+        <button type="submit" class="btn btn-primary">Buscar</button>
+    </form>
+
+    <div class="quick-chips">
+        <span style="font-size:0.78rem; color:var(--text-muted); align-self:center;">Pruebas rápidas:</span>
+        <button type="button" class="chip-btn" onclick="buscarRapid('72845196')">72845196 (Activo)</button>
+        <button type="button" class="chip-btn" onclick="buscarRapid('87654321')">87654321 (Vencido)</button>
+        <button type="button" class="chip-btn" onclick="buscarRapid('44918230')">44918230 (Activo)</button>
+        <button type="button" class="chip-btn" onclick="buscarRapid('99999999')">99999999 (No existe)</button>
+    </div>
+</section>
+
+<!-- Resultado de Verificación Inmediata -->
+<section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h3 class="card-title" style="margin:0;">Resultado de Verificación Inmediata</h3>
+        <span id="consulta-tag" class="pill pill-slate">Consulta rápida</span>
+    </div>
+
+    <div id="resultado-verificacion" class="verification-grid">
+        {% if socio_inicial %}
+        <div class="member-info-box">
+            <div class="member-header">
+                <div id="res-avatar" class="member-avatar-lg">{{ socio_inicial.nombre|slice:":2"|upper }}</div>
+                <div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                        <span id="res-codigo" class="pill pill-blue">{{ socio_inicial.codigo_socio }}</span>
+                        <span class="pill pill-green">Validado</span>
+                    </div>
+                    <h3 id="res-nombre" style="margin:0;">{{ socio_inicial.nombre }}</h3>
+                    <small id="res-plan-sub" style="color:var(--text-secondary);">{{ socio_inicial.membresia.tipo_plan }}</small>
+                </div>
+            </div>
+            <div class="member-meta-grid">
+                <div class="meta-tile"><small>Documento DNI</small><strong id="res-dni">{{ socio_inicial.dni }}</strong></div>
+                <div class="meta-tile"><small>Tipo de Membresía</small><strong id="res-plan">{{ socio_inicial.membresia.tipo_plan }}</strong></div>
+                <div class="meta-tile"><small>Fecha de Vencimiento</small><strong id="res-vencimiento">{{ socio_inicial.fecha_vencimiento|date:"d/m/Y" }}</strong></div>
+                <div class="meta-tile"><small>Sede Habitual</small><strong id="res-sede">{{ socio_inicial.sede }}</strong></div>
+            </div>
+        </div>
+
+        <div id="res-status-panel" class="status-panel {% if socio_inicial.estado == 'Activo' %}activo{% else %}vencido{% endif %}">
+            <div class="status-icon-circle" id="res-icon">{% if socio_inicial.estado == 'Activo' %}✓{% else %}!{% endif %}</div>
+            <small style="letter-spacing:0.06em; color:var(--text-secondary);">ESTADO DEL SOCIO</small>
+            <h3 id="res-estado-titulo" style="margin:6px 0 6px; font-size:1.35rem;">
+                {% if socio_inicial.estado == 'Activo' %}MEMBRESÍA ACTIVA{% else %}MEMBRESÍA VENCIDA{% endif %}
+            </h3>
+            <p id="res-estado-desc" style="margin:0 0 16px; color:var(--text-secondary); font-size:0.86rem;">
+                {% if socio_inicial.estado == 'Activo' %}
+                Acceso autorizado • Apertura de molinete permitida
+                {% else %}
+                Pase vencido • Derivar a Gestión de Pagos para renovar
+                {% endif %}
+            </p>
+            <div id="res-accion-wrap" style="width:100%;">
+                {% if socio_inicial.estado == 'Activo' %}
+                <button type="button" class="btn btn-success" style="width:100%;" onclick="confirmarIngreso('{{ socio_inicial.dni }}')">CONFIRMAR INGRESO (Molinete 1)</button>
+                {% else %}
+                <a href="{% url 'pagos' %}" class="btn btn-primary" style="width:100%;">Ir a Registrar Pago</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Guía de Estados + Últimos accesos -->
+<div class="grid-2">
+    <section class="card">
+        <h3 class="card-title">Guía de Estados del Sistema</h3>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="meta-tile" style="display:flex; justify-content:space-between; align-items:center;">
+                <div><strong>Membresía activa</strong><small style="text-transform:none;">Acceso automático permitido</small></div>
+                <span class="pill pill-green">Pase Libre</span>
+            </div>
+            <div class="meta-tile" style="display:flex; justify-content:space-between; align-items:center;">
+                <div><strong>Membresía vencida</strong><small style="text-transform:none;">Requiere renovación en caja</small></div>
+                <span class="pill pill-amber">Derivar a Caja</span>
+            </div>
+            <div class="meta-tile" style="display:flex; justify-content:space-between; align-items:center;">
+                <div><strong>Socio no registrado</strong><small style="text-transform:none;">No existe registro en base central</small></div>
+                <span class="pill pill-red">Afiliaciones</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 class="card-title" style="margin:0;">Últimos accesos validados hoy</h3>
+            <span class="pill pill-slate">Turnos: <span id="contador-ingresos">{{ total_ingresos_hoy }}</span></span>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Hora</th>
+                        <th>Socio</th>
+                        <th>DNI</th>
+                        <th>Molinete</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-ingresos-body">
+                    {% for ing in ultimos_ingresos %}
+                    <tr>
+                        <td>{{ ing.fecha_hora|date:"H:i" }}</td>
+                        <td>{{ ing.socio.nombre }}</td>
+                        <td>{{ ing.socio.dni }}</td>
+                        <td>{{ ing.molinete }}</td>
+                        <td><span class="pill {% if ing.estado == 'Permitido' %}pill-green{% else %}pill-red{% endif %}">{{ ing.estado }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<!-- Ventana modal para registrar un nuevo socio (RF-01) -->
+<div id="modal-nuevo-socio" class="modal-backdrop">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>Registrar Nuevo Socio</h3>
+            <button type="button" class="close-btn" onclick="closeModal('modal-nuevo-socio')">&times;</button>
+        </div>
+        <form onsubmit="registrarNuevoSocio(event)">
+            <div class="form-group">
+                <label class="form-label" for="nuevo-nombre">Nombre Completo</label>
+                <input id="nuevo-nombre" type="text" class="input" placeholder="Ej. Renato Paredes Gómez" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="nuevo-dni">Documento DNI</label>
+                <input id="nuevo-dni" type="text" class="input" placeholder="8 dígitos" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="nuevo-membresia">Plan de Membresía</label>
+                <select id="nuevo-membresia" class="select">
+                    {% for m in membresias %}
+                    <option value="{{ m.id }}">{{ m.tipo_plan }} — S/ {{ m.precio }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('modal-nuevo-socio')">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Guardar Socio</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function buscarRapid(dni) {
+    document.getElementById('input-dni').value = dni;
+    ejecutarBusquedaDni(dni);
+}
+
+function buscarPorDni(event) {
+    event.preventDefault();
+    const dni = document.getElementById('input-dni').value.trim();
+    ejecutarBusquedaDni(dni);
+}
+
+async function ejecutarBusquedaDni(dni) {
+    const container = document.getElementById('resultado-verificacion');
+    try {
+        const socio = await apiFetch(`/api/v1/socios/${encodeURIComponent(dni)}/`);
+        const esActivo = socio.estado === 'Activo';
+        const iniciales = socio.nombre.substring(0, 2).toUpperCase();
+        container.innerHTML = `
+            <div class="member-info-box">
+                <div class="member-header">
+                    <div class="member-avatar-lg">${iniciales}</div>
+                    <div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                            <span class="pill pill-blue">${socio.codigo_socio}</span>
+                            <span class="pill pill-green">Validado</span>
+                        </div>
+                        <h3 style="margin:0;">${socio.nombre}</h3>
+                        <small style="color:var(--text-secondary);">${socio.tipo_plan}</small>
+                    </div>
+                </div>
+                <div class="member-meta-grid">
+                    <div class="meta-tile"><small>Documento DNI</small><strong>${socio.dni}</strong></div>
+                    <div class="meta-tile"><small>Tipo de Membresía</small><strong>${socio.tipo_plan}</strong></div>
+                    <div class="meta-tile"><small>Fecha de Vencimiento</small><strong>${socio.fecha_vencimiento}</strong></div>
+                    <div class="meta-tile"><small>Último Ingreso</small><strong>${socio.ultimo_ingreso}</strong></div>
+                </div>
+            </div>
+            <div class="status-panel ${esActivo ? 'activo' : 'vencido'}">
+                <div class="status-icon-circle">${esActivo ? '✓' : '!'}</div>
+                <small style="letter-spacing:0.06em; color:var(--text-secondary);">ESTADO DEL SOCIO</small>
+                <h3 style="margin:6px 0 6px; font-size:1.35rem;">${esActivo ? 'MEMBRESÍA ACTIVA' : 'MEMBRESÍA VENCIDA'}</h3>
+                <p style="margin:0 0 16px; color:var(--text-secondary); font-size:0.86rem;">
+                    ${esActivo ? 'Acceso autorizado • Apertura de molinete permitida' : 'Pase vencido • Derivar a Gestión de Pagos para renovar'}
+                </p>
+                ${esActivo
+                    ? `<button type="button" class="btn btn-success" style="width:100%;" onclick="confirmarIngreso('${socio.dni}')">CONFIRMAR INGRESO (Molinete 1)</button>`
+                    : `<a href="/pagos/" class="btn btn-primary" style="width:100%;">Ir a Registrar Pago</a>`
+                }
+            </div>
+        `;
+    } catch (err) {
+        container.innerHTML = `
+            <div class="member-info-box">
+                <h3 style="margin-top:0;">DNI Consultado: ${dni}</h3>
+                <p style="color:var(--text-secondary);">No se encontró un socio registrado con este documento en la base de datos central.</p>
+                <button type="button" class="btn btn-primary" onclick="openModal('modal-nuevo-socio'); document.getElementById('nuevo-dni').value='${dni}';">+ Afiliar Socio Ahora</button>
+            </div>
+            <div class="status-panel no-encontrado">
+                <div class="status-icon-circle">✕</div>
+                <small style="letter-spacing:0.06em; color:var(--text-secondary);">ESTADO DEL SOCIO</small>
+                <h3 style="margin:6px 0 6px;">SOCIO NO REGISTRADO</h3>
+                <p style="margin:0; color:var(--text-secondary); font-size:0.86rem;">Requiere registro previo en recepción.</p>
+            </div>
+        `;
+    }
+}
+
+async function confirmarIngreso(dni) {
+    try {
+        const res = await apiFetch('/api/v1/ingresos/', {
+            method: 'POST',
+            body: JSON.stringify({ dni, molinete: 'Torniquete 1' }),
+        });
+        const tbody = document.getElementById('tabla-ingresos-body');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${res.hora}</td>
+            <td>${res.socio}</td>
+            <td>${res.dni}</td>
+            <td>${res.molinete}</td>
+            <td><span class="pill pill-green">${res.estado}</span></td>
+        `;
+        tbody.prepend(tr);
+        const counter = document.getElementById('contador-ingresos');
+        counter.textContent = parseInt(counter.textContent || '0', 10) + 1;
+        showToast(`Ingreso confirmado para ${res.socio}`);
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+
+async function registrarNuevoSocio(event) {
+    event.preventDefault();
+    const nombre = document.getElementById('nuevo-nombre').value.trim();
+    const dni = document.getElementById('nuevo-dni').value.trim();
+    const id_membresia = document.getElementById('nuevo-membresia').value;
+    try {
+        const socio = await apiFetch('/api/v1/socios/', {
+            method: 'POST',
+            body: JSON.stringify({ nombre, dni, id_membresia }),
+        });
+        closeModal('modal-nuevo-socio');
+        const totalEl = document.getElementById('total-socios');
+        totalEl.textContent = parseInt(totalEl.textContent || '0', 10) + 1;
+        showToast(`Socio ${socio.nombre} registrado exitosamente.`);
+        buscarRapid(socio.dni);
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+</script>
+{% endblock %}

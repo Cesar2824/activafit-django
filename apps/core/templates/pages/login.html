@@ -1,0 +1,62 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión | ActivaFit</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+<body class="login-page">
+    <div class="login-card">
+        <h2>Bienvenido a ActivaFit</h2>
+        <p class="login-subtitle">Sistema de Gestión del Gimnasio</p>
+
+        {% if error %}
+        <div class="pill pill-red" style="display:block; text-align:center; padding:8px 12px; border-radius:8px; margin-bottom:14px;">
+            {{ error }}
+        </div>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+            <div class="form-group">
+                <label class="form-label" for="id_usuario">Usuario</label>
+                <input id="id_usuario" name="usuario" type="text" class="input" placeholder="Ingresa tu usuario" value="maria.torres" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_password">Contraseña</label>
+                <div style="position:relative;">
+                    <input id="id_password" name="password" type="password" class="input" placeholder="Ingresa tu contraseña" value="activafit2026" required>
+                    <button type="button" onclick="togglePass()" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.8rem;">Ver</button>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:var(--text-secondary); margin-bottom:18px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" checked> Recordar sesión
+                </label>
+                <span style="color:#60a5fa;">Demo: maria.torres</span>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width:100%;">INGRESAR AL SISTEMA →</button>
+        </form>
+
+        <div class="login-security-note">
+            Acceso seguro • Sucursal Lima Central
+        </div>
+    </div>
+
+    <div style="margin-top:18px; font-size:0.78rem; color:var(--text-muted); text-align:center;">
+        <span class="status-dot"></span>Servidor Central Activo • ActivaFit © 2026
+    </div>
+
+    <script>
+        function togglePass() {
+            const input = document.getElementById('id_password');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Agenda y Aforo de Clases | ActivaFit{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <small style="color:#60a5fa; font-weight:700; letter-spacing:0.06em;">OPERACIONES EN VIVO / CONTROL DE AFORO Y CLASES</small>
+        <h2>Agenda y Aforo de Clases</h2>
+        <p>Consulta los horarios y controla la capacidad de las salas deportivas en tiempo real.</p>
+    </div>
+    <div class="kpi-card" style="min-width:250px;">
+        <div class="kpi-label">AFORO TOTAL SEDE ({{ fecha_hoy_texto }})</div>
+        <div class="kpi-value" style="font-size:1.25rem;">
+            <span id="aforo-global-occ">{{ total_ocupados }}</span> / {{ total_maximos }} personas
+            <span class="pill pill-blue" id="aforo-global-pct">{{ porcentaje_global }}% Ocupado</span>
+        </div>
+    </div>
+</div>
+
+<!-- Filtros -->
+<section class="card" style="padding:14px 18px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+    <span style="font-size:0.86rem; color:var(--text-secondary);">Filtrar disciplina:</span>
+    <button type="button" class="chip-btn" onclick="filtrarClases('todas')">Todas</button>
+    {% for d in disciplinas %}
+    <button type="button" class="chip-btn" onclick="filtrarClases('{{ d }}')">{{ d }}</button>
+    {% endfor %}
+</section>
+
+<!-- Grilla de clases -->
+<div id="clases-grid" class="grid-3">
+    {% for c in clases %}
+    <article class="card clase-card" data-disciplina="{{ c.nombre_disciplina }}" style="margin-bottom:0;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+            <div>
+                <h3 style="margin:0;">{{ c.nombre_disciplina }}</h3>
+                <small style="color:var(--text-secondary);">{{ c.entrenador }}</small>
+            </div>
+            <span class="pill pill-slate">{{ c.horario }}</span>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.82rem; color:var(--text-secondary); margin-bottom:6px;">
+            <span>{{ c.sala }}</span>
+            <span id="badge-{{ c.id }}" class="pill {% if c.nivel_aforo == 'critico' %}pill-red{% elif c.nivel_aforo == 'medio' %}pill-amber{% else %}pill-green{% endif %}">
+                {% if c.nivel_aforo == 'critico' %}Aforo Crítico{% elif c.nivel_aforo == 'medio' %}Casi Completo{% else %}Disponible{% endif %}
+            </span>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; font-size:0.84rem; margin-top:10px;">
+            <span id="cupos-{{ c.id }}"><strong>{{ c.cupos_utilizados }} / {{ c.cupos_maximos }}</strong> Cupos Utilizados</span>
+            <strong id="pct-{{ c.id }}">{{ c.porcentaje_aforo }}%</strong>
+        </div>
+
+        <div class="progress-track">
+            <div id="bar-{{ c.id }}" class="progress-fill progress-{{ c.nivel_aforo }}" style="width:{{ c.porcentaje_aforo }}%;"></div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">
+            <span id="disp-{{ c.id }}">{{ c.cupos_disponibles }} cupos disponibles</span>
+            <span>{{ c.cupos_maximos }} máx.</span>
+        </div>
+
+        <button type="button" class="btn btn-primary" style="width:100%;" onclick="registrarAsistencia({{ c.id }})">
+            + Registrar Asistencia
+        </button>
+    </article>
+    {% endfor %}
+</div>
+
+<section class="card" style="margin-top:20px; padding:14px 18px; display:flex; flex-wrap:wrap; gap:16px; align-items:center;">
+    <strong style="font-size:0.85rem;">Leyenda de Estados de Aforo Operativo:</strong>
+    <span class="pill pill-green">Verde (&lt; 70%): Disponibilidad amplia</span>
+    <span class="pill pill-amber">Naranja (70% - 89%): Aforo medio / cupos limitados</span>
+    <span class="pill pill-red">Rojo (≥ 90%): Aforo crítico / últimos cupos</span>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filtrarClases(disciplina) {
+    document.querySelectorAll('.clase-card').forEach(card => {
+        card.style.display = (disciplina === 'todas' || card.dataset.disciplina === disciplina) ? 'block' : 'none';
+    });
+}
+
+async function registrarAsistencia(claseId) {
+    try {
+        const c = await apiFetch(`/api/v1/clases/${claseId}/asistencia/`, { method: 'POST', body: '{}' });
+        document.getElementById(`cupos-${claseId}`).innerHTML = `<strong>${c.cupos_utilizados} / ${c.cupos_maximos}</strong> Cupos Utilizados`;
+        document.getElementById(`pct-${claseId}`).textContent = `${c.porcentaje_aforo}%`;
+        document.getElementById(`disp-${claseId}`).textContent = `${c.cupos_disponibles} cupos disponibles`;
+
+        const bar = document.getElementById(`bar-${claseId}`);
+        bar.style.width = `${c.porcentaje_aforo}%`;
+        bar.className = `progress-fill progress-${c.nivel_aforo}`;
+
+        const badge = document.getElementById(`badge-${claseId}`);
+        if (c.nivel_aforo === 'critico') {
+            badge.className = 'pill pill-red';
+            badge.textContent = 'Aforo Crítico';
+        } else if (c.nivel_aforo === 'medio') {
+            badge.className = 'pill pill-amber';
+            badge.textContent = 'Casi Completo';
+        } else {
+            badge.className = 'pill pill-green';
+            badge.textContent = 'Disponible';
+        }
+
+        const globalOcc = document.getElementById('aforo-global-occ');
+        globalOcc.textContent = parseInt(globalOcc.textContent || '0', 10) + 1;
+        showToast(`Asistencia registrada en ${c.nombre_disciplina} (${c.cupos_utilizados}/${c.cupos_maximos}).`);
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+</script>
+{% endblock %}

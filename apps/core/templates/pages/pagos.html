@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Gestión de Pagos | ActivaFit{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Gestión de Pagos</h2>
+        <p>Control de mensualidades, cobranza y renovación automática de membresías</p>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openModal('modal-pago')">+ Registrar Nuevo Pago</button>
+</div>
+
+<div class="grid-3" style="margin-bottom:20px;">
+    <div class="kpi-card">
+        <div class="kpi-label">Recaudación Registrada</div>
+        <div class="kpi-value">S/ <span id="kpi-total">{{ total_recaudado|floatformat:2 }}</span></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Boletas / Pagos Emitidos</div>
+        <div class="kpi-value" id="kpi-count">{{ pagos|length }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Socios con Membresía Vencida</div>
+        <div class="kpi-value" style="color:var(--amber);" id="kpi-vencidos">{{ socios_vencidos }}</div>
+    </div>
+</div>
+
+<section class="card">
+    <h3 class="card-title">Historial de Pagos Recientes</h3>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Boleta</th>
+                    <th>Socio / Cliente</th>
+                    <th>DNI</th>
+                    <th>Tipo de Membresía</th>
+                    <th>Método</th>
+                    <th>Fecha</th>
+                    <th>Monto</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-pagos-body">
+                {% for p in pagos %}
+                <tr>
+                    <td>#{{ p.id|stringformat:"04d" }}</td>
+                    <td><strong>{{ p.socio.nombre }}</strong></td>
+                    <td>{{ p.socio.dni }}</td>
+                    <td>{{ p.membresia.tipo_plan }}</td>
+                    <td><span class="pill pill-blue">{{ p.metodo_pago }}</span></td>
+                    <td>{{ p.fecha_pago|date:"d/m/Y" }}</td>
+                    <td><strong>S/ {{ p.monto|floatformat:2 }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Ventana modal para registrar un nuevo pago (Prototipo Figma pág. 18) -->
+<div id="modal-pago" class="modal-backdrop">
+    <div class="modal-box">
+        <div class="modal-header">
+            <div>
+                <h3>Registrar Nuevo Pago</h3>
+                <small style="color:var(--text-muted);">Ingreso a caja chica / pasarela</small>
+            </div>
+            <button type="button" class="close-btn" onclick="closeModal('modal-pago')">&times;</button>
+        </div>
+
+        <form onsubmit="guardarPago(event)">
+            <div class="form-group">
+                <label class="form-label" for="pago-socio">Socio / Cliente</label>
+                <select id="pago-socio" class="select">
+                    {% for s in socios %}
+                    <option value="{{ s.id }}">{{ s.nombre }} (DNI: {{ s.dni }}) — {{ s.estado }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="grid-2" style="gap:12px;">
+                <div class="form-group">
+                    <label class="form-label" for="pago-monto">Monto a Cobrar (S/)</label>
+                    <input id="pago-monto" type="number" step="0.01" class="input" value="{{ membresias.0.precio }}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="pago-membresia">Tipo de Membresía</label>
+                    <select id="pago-membresia" class="select" onchange="actualizarMontoPlan()">
+                        {% for m in membresias %}
+                        <option value="{{ m.id }}" data-precio="{{ m.precio }}">{{ m.tipo_plan }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="pago-fecha">Fecha de Operación</label>
+                <input id="pago-fecha" type="date" class="input" value="{{ fecha_hoy }}" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Método de Pago</label>
+                <input id="pago-metodo" type="hidden" value="Yape / Plin">
+                <div class="pay-methods-grid">
+                    <button type="button" class="pay-method-btn" onclick="seleccionarMetodo(this, 'Efectivo')">Efectivo</button>
+                    <button type="button" class="pay-method-btn" onclick="seleccionarMetodo(this, 'Tarjeta POS')">Tarjeta POS</button>
+                    <button type="button" class="pay-method-btn selected" onclick="seleccionarMetodo(this, 'Yape / Plin')">Yape / Plin</button>
+                    <button type="button" class="pay-method-btn" onclick="seleccionarMetodo(this, 'Transf. BCP')">Transf. BCP</button>
+                </div>
+            </div>
+
+            <div class="meta-tile" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <span style="font-size:0.86rem;">Emitir Boleta Electrónica automática</span>
+                <input id="pago-boleta" type="checkbox" checked>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('modal-pago')">Cancelar</button>
+                <button type="submit" class="btn btn-primary">✓ Guardar Pago</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function actualizarMontoPlan() {
+    const sel = document.getElementById('pago-membresia');
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.precio) {
+        document.getElementById('pago-monto').value = opt.dataset.precio;
+    }
+}
+
+function seleccionarMetodo(btn, metodo) {
+    document.querySelectorAll('.pay-method-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    document.getElementById('pago-metodo').value = metodo;
+}
+
+async function guardarPago(event) {
+    event.preventDefault();
+    const payload = {
+        id_socio: document.getElementById('pago-socio').value,
+        id_membresia: document.getElementById('pago-membresia').value,
+        monto: document.getElementById('pago-monto').value,
+        fecha_pago: document.getElementById('pago-fecha').value,
+        metodo_pago: document.getElementById('pago-metodo').value,
+        emitir_boleta: document.getElementById('pago-boleta').checked,
+    };
+
+    try {
+        const pago = await apiFetch('/api/v1/pagos/', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        });
+        const tbody = document.getElementById('tabla-pagos-body');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>#${String(pago.id).padStart(4, '0')}</td>
+            <td><strong>${pago.socio}</strong></td>
+            <td>${pago.dni}</td>
+            <td>${pago.tipo_plan}</td>
+            <td><span class="pill pill-blue">${pago.metodo_pago}</span></td>
+            <td>${pago.fecha_pago}</td>
+            <td><strong>S/ ${pago.monto.toFixed(2)}</strong></td>
+        `;
+        tbody.prepend(tr);
+
+        const totalEl = document.getElementById('kpi-total');
+        totalEl.textContent = (parseFloat(totalEl.textContent || '0') + pago.monto).toFixed(2);
+        const countEl = document.getElementById('kpi-count');
+        countEl.textContent = parseInt(countEl.textContent || '0', 10) + 1;
+
+        closeModal('modal-pago');
+        showToast(`Pago registrado para ${pago.socio}. Membresía activa.`);
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+</script>
+{% endblock %}
